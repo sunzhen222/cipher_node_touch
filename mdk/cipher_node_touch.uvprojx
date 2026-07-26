@@ -1341,6 +1341,11 @@
               <FilePath>..\src\ui\pages\mqtt_chat_settings_page.c</FilePath>
             </File>
             <File>
+              <FileName>sensor_page.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\ui\pages\sensor_page.c</FilePath>
+            </File>
+            <File>
               <FileName>snake_page.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\src\ui\pages\snake_page.c</FilePath>
