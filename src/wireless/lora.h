@@ -7,6 +7,9 @@
 #include "llcc68/driver_llcc68.h"
 #include "stm32f4xx_hal.h"
 
+#define LLCC68_RF_FREQ_MIN_HZ   150000000
+#define LLCC68_RF_FREQ_MAX_HZ   960000000
+
 #define LLCC68_LORA_DEFAULT_STOP_TIMER_ON_PREAMBLE      LLCC68_BOOL_FALSE                   /**< disable stop timer on preamble */
 #define LLCC68_LORA_DEFAULT_REGULATOR_MODE              LLCC68_REGULATOR_MODE_DC_DC_LDO     /**< only ldo */
 #define LLCC68_LORA_DEFAULT_PA_CONFIG_DUTY_CYCLE        0x02                                /**< set +17dBm power */

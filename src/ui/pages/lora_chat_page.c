@@ -386,7 +386,7 @@ static void InputSendBtnEventHandler(lv_event_t *e)
         if (values->sendBtnRepeatCount >= 10) {
             values->sendBtnRepeatCount = 0;
             if (values->repeatSendTimer == NULL && lv_textarea_get_text(values->inputTa)[0] != '\0') {
-                values->repeatSendTimer = lv_timer_create(RepeatSendTimerHandler, 1000, values);
+                values->repeatSendTimer = lv_timer_create(RepeatSendTimerHandler, 200, values);
             }
         }
     } else if (code == LV_EVENT_RELEASED) {

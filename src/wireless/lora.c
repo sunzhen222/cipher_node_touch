@@ -143,6 +143,7 @@ uint8_t LoraSettings(void)
 {
     uint8_t ret;
     uint32_t reg;
+    uint32_t frequency;
 
     ret = llcc68_set_standby(&g_llcc64Handle, LLCC68_CLOCK_SOURCE_XTAL_32MHZ);
     if (ret != 0) {
@@ -159,8 +160,9 @@ uint8_t LoraSettings(void)
         return 1;
     }
 
-    ASSERT(DeviceSettingsGetLoraFreq() >= 410000000 && DeviceSettingsGetLoraFreq() <= 525000000);
-    ret = llcc68_frequency_convert_to_register(&g_llcc64Handle, DeviceSettingsGetLoraFreq(), (uint32_t *)&reg);
+    frequency = DeviceSettingsGetLoraFreq();
+    ASSERT(frequency >= LLCC68_RF_FREQ_MIN_HZ && frequency <= LLCC68_RF_FREQ_MAX_HZ);
+    ret = llcc68_frequency_convert_to_register(&g_llcc64Handle, frequency, &reg);
     if (ret != 0) {
         g_loraWirelessStatus = LORA_WIRELESS_STATUS_INIT_FAILED;
         return 1;

@@ -329,7 +329,7 @@ static void FrequencyInputEventHandler(lv_event_t *e)
 
     UNUSED(e);
 
-    CreateInputNumber(GetPageBackground(), "LoRa Frequency", frequency, 410000000, 525000000, FrequencyInputNumberHandler);
+    CreateInputNumber(GetPageBackground(), "LoRa Frequency", frequency, LLCC68_RF_FREQ_MIN_HZ, LLCC68_RF_FREQ_MAX_HZ, FrequencyInputNumberHandler);
 }
 
 static void FrequencyInputNumberHandler(uint32_t input)
