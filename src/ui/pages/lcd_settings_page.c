@@ -10,6 +10,8 @@
 #include "device_settings.h"
 #include "drv_lcd.h"
 
+#define LOCK_SCREEN_TIME_DEFAULT_INDEX  1
+
 typedef struct {
     uint32_t brightness;
     uint32_t lockScreenTime;
@@ -28,8 +30,9 @@ static void TouchWakeupSwitchEventCallback(lv_event_t *e);
 static uint32_t GetLockScreenTimeSelectedIndex(uint32_t lockScreenTime);
 static uint32_t GetSelectedLockScreenTimeValue(const lv_obj_t *dropdown);
 
-static const char *g_lockScreenTimeDropdownOptions = "1 min\n2 min\n5 min\n10 min\n60 min\nNever";
+static const char *g_lockScreenTimeDropdownOptions = "30 sec\n1 min\n2 min\n5 min\n10 min\n60 min\nNever";
 static const uint32_t g_lockScreenTimeValues[] = {
+    30,
     60,
     120,
     300,
@@ -154,7 +157,7 @@ static uint32_t GetLockScreenTimeSelectedIndex(uint32_t lockScreenTime)
     uint32_t i;
 
     if (lockScreenTime > 3600) {
-        return 5;
+        return sizeof(g_lockScreenTimeValues) / sizeof(g_lockScreenTimeValues[0]) - 1;
     }
 
     for (i = 0; i < sizeof(g_lockScreenTimeValues) / sizeof(g_lockScreenTimeValues[0]); i++) {
@@ -163,14 +166,14 @@ static uint32_t GetLockScreenTimeSelectedIndex(uint32_t lockScreenTime)
         }
     }
 
-    return 0;
+    return LOCK_SCREEN_TIME_DEFAULT_INDEX;
 }
 
 static uint32_t GetSelectedLockScreenTimeValue(const lv_obj_t *dropdown)
 {
     uint32_t index = lv_dropdown_get_selected(dropdown);
     if (index >= sizeof(g_lockScreenTimeValues) / sizeof(g_lockScreenTimeValues[0])) {
-        index = 0;
+        index = LOCK_SCREEN_TIME_DEFAULT_INDEX;
     }
 
     return g_lockScreenTimeValues[index];
