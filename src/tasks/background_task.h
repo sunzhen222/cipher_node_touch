@@ -7,6 +7,7 @@
 typedef int32_t (*BackgroundAsyncFunc_t)(const void *inData, uint32_t inDataLen);
 
 void CreateBackgroundTask(void);
+void BackgroundSetPeriodicEnabled(bool enabled);
 void AsyncExecute(BackgroundAsyncFunc_t func, const void *inData, uint32_t inDataLen, uint32_t delay);
 bool InBackgroundTask(void);
 

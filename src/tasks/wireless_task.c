@@ -31,7 +31,7 @@ static void WirelessTask(void *pvParameter)
     osStatus_t ret;
 
     while (1) {
-        ret = osMessageQueueGet(g_wirelessQueue, &rcvMsg, NULL, 10000);
+        ret = osMessageQueueGet(g_wirelessQueue, &rcvMsg, NULL, osWaitForever);
         if (ret != osOK) {
             continue;
         }

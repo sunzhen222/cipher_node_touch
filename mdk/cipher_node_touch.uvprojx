@@ -561,6 +561,11 @@
               <FilePath>..\src\core\stm32f4xx_hal_timebase_tim.c</FilePath>
             </File>
             <File>
+              <FileName>stop_idle.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\core\stop_idle.c</FilePath>
+            </File>
+            <File>
               <FileName>stm32f4xx_it.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\src\core\stm32f4xx_it.c</FilePath>

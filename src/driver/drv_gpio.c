@@ -14,10 +14,13 @@ void GpioInit(void)
     __HAL_RCC_GPIOD_CLK_ENABLE();
     __HAL_RCC_GPIOH_CLK_ENABLE();
 
-    SetGpioInput(GPIOA, GPIO_PIN_All & ~(GPIO_PIN_13 | GPIO_PIN_14), GPIO_NOPULL);
-    SetGpioInput(GPIOB, GPIO_PIN_All, GPIO_NOPULL);
-    SetGpioInput(GPIOC, GPIO_PIN_All, GPIO_NOPULL);
-    SetGpioInput(GPIOD, GPIO_PIN_All, GPIO_NOPULL);
+    gpioInit.Mode = GPIO_MODE_ANALOG;
+    gpioInit.Pin = GPIO_PIN_All & ~(GPIO_PIN_13 | GPIO_PIN_14);
+    HAL_GPIO_Init(GPIOA, &gpioInit);
+    gpioInit.Pin = GPIO_PIN_All;
+    HAL_GPIO_Init(GPIOB, &gpioInit);
+    HAL_GPIO_Init(GPIOC, &gpioInit);
+    HAL_GPIO_Init(GPIOD, &gpioInit);
 
     SetGpioOutput(GPIOB, GPIO_PIN_0, GPIO_PIN_SET);     //LCD CS
     SetGpioOutput(GPIOB, GPIO_PIN_12, GPIO_PIN_SET);    //LORA CS
@@ -75,6 +78,7 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
     } else if (GPIO_Pin == GPIO_PIN_9) {
         PubValueMsg(BACKGROUND_MSG_LORA_IRQ, 0);
     } else if (GPIO_Pin == GPIO_PIN_10) {
+        PubValueMsg(USB_MSG_VBUS_CHANGED, 0);
         PubValueMsg(BACKGROUND_MSG_REFRESH_BATTERY, 0);
     } else if (GPIO_Pin == GPIO_PIN_1) {
         ButtonIntHandler();

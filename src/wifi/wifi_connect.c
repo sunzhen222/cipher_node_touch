@@ -162,6 +162,11 @@ bool GetWifiConnectInfo(WifiConnectInfo_t *info)
     memset(info, 0, sizeof(WifiConnectInfo_t));
 
     AtCommandLock();
+    bool radioOff = WifiRadioIsOff();
+    if (radioOff) {
+        AtCommandUnlock();
+        return false;
+    }
     ClearReceivedAtCommand();
     SendAtCommand("AT+STAINFO?");
 

@@ -13,6 +13,13 @@
 
 #include "stdint.h"
 
+extern volatile uint32_t g_suppressedTicks;
+extern volatile uint32_t g_stopCount;
+
+void PrepareStopClock(void);
+void SuppressIdleTicks(uint32_t expectedIdle);
+void AdvanceTimebaseUs(uint32_t elapsed);
+
 void PrintTasksStatus(void);
 void ClrRunTimeStats(void);
 uint32_t GetRunTimeCounter(void);

@@ -135,6 +135,7 @@ uint32_t SearchWifi(WifiItem_t *wifiListHead)
     memset(wifiListHead, 0, sizeof(WifiItem_t));
 
     AtCommandLock();
+    bool wasOff = WifiRadioIsOff();
     ClearReceivedAtCommand();
     SendAtCommand("AT+WSCAN");
 
@@ -172,6 +173,9 @@ uint32_t SearchWifi(WifiItem_t *wifiListHead)
         }
     }
 
+    if (wasOff) {
+        ParkIdleWifiRadio();
+    }
     AtCommandUnlock();
     return count;
 }

@@ -23,7 +23,6 @@
 #include "drv_timer.h"
 #include "drv_spi.h"
 
-extern TIM_HandleTypeDef htim2;
 extern RNG_HandleTypeDef hrng;
 
 /******************************************************************************/
@@ -80,14 +79,6 @@ void DebugMon_Handler(void)
 /* For the available peripheral interrupt handler names,                      */
 /* please refer to the startup file (startup_stm32f4xx.s).                    */
 /******************************************************************************/
-
-/**
-  * @brief This function handles TIM2 global interrupt.
-  */
-void TIM2_IRQHandler(void)
-{
-    HAL_TIM_IRQHandler(&htim2);
-}
 
 /**
   * @brief This function handles TIM3 global interrupt.

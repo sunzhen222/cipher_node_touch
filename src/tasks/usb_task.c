@@ -9,6 +9,8 @@
 #include "test_cmd.h"
 #include "usbd_cdc_if.h"
 #include "ring_buffer.h"
+#include "battery.h"
+#include "usbd_core.h"
 
 #define USB_IRQ_IN_TASK                 1
 #define USB_CDC_RING_BUFFER_LEN         1536
@@ -32,6 +34,7 @@ static uint8_t *g_usbCdcRingRawBuffer;
 static uint8_t *g_usbCdcTxBuff;
 static uint32_t g_usbCdcTxLen;
 static volatile UsbCdcTxState_t g_usbCdcTxState = USB_CDC_TX_IDLE;
+static volatile bool g_usbCdcConfigured;
 
 void CreateUsbTask(void)
 {
@@ -48,22 +51,34 @@ static void UsbTask(void *pvParameter)
     UNUSED(pvParameter);
     Message_t rcvMsg;
     osStatus_t ret;
+    bool usbActive = false;
 
     RegisterTestCmd("usb:", UsbTestFunc);
     g_usbCdcRingRawBuffer = SRAM_MALLOC(USB_CDC_RING_BUFFER_LEN + 1);
     g_usbCdcTxBuff = SRAM_MALLOC(USB_CDC_TX_BUFF_LEN);
     RingBufferInit(&g_usbCdcRingBuffer, g_usbCdcRingRawBuffer, USB_CDC_RING_BUFFER_LEN + 1);
-    MX_USB_DEVICE_Init();
     while (1) {
-        ret = osMessageQueueGet(g_usbQueue, &rcvMsg, NULL,
-                                (g_usbCdcTxState == USB_CDC_TX_READY) ? 1 : 10000);
+        BatteryStatus batteryStatus = GetBatteryStatus();
+        bool connected = batteryStatus != BATTERY_NORMAL;
+        if (connected && !usbActive) {
+            MX_USB_DEVICE_Init();
+            usbActive = true;
+        } else if (!connected && usbActive) {
+            HAL_NVIC_DisableIRQ(OTG_FS_IRQn);
+            USBD_DeInit(&hUsbDeviceFS);
+            HAL_NVIC_ClearPendingIRQ(OTG_FS_IRQn);
+            usbActive = false;
+        }
+        ret = osMessageQueueGet(g_usbQueue, &rcvMsg, NULL, (g_usbCdcTxState == USB_CDC_TX_READY) ? 1 : osWaitForever);
         if (ret == osOK) {
             switch (rcvMsg.id) {
             case USB_MSG_ISR_HANDLER: {
 #if (USB_IRQ_IN_TASK == 1)
-                HAL_PCD_IRQHandler(&hpcd_USB_OTG_FS);
-                NVIC_ClearPendingIRQ(OTG_FS_IRQn);
-                NVIC_EnableIRQ(OTG_FS_IRQn);
+                if (usbActive) {
+                    HAL_PCD_IRQHandler(&hpcd_USB_OTG_FS);
+                    NVIC_ClearPendingIRQ(OTG_FS_IRQn);
+                    NVIC_EnableIRQ(OTG_FS_IRQn);
+                }
 #endif
             }
             break;
@@ -99,19 +114,31 @@ void OTG_FS_IRQHandler(void)
 void SendUsbCdc(void *data, uint32_t len)
 {
     ASSERT(data != NULL);
-    if (g_usbCdcRingRawBuffer == NULL) {
-        return;
-    }
-
     if (len == 0) {
         return;
     }
 
+    uint32_t irqMask = __get_PRIMASK();
     __disable_irq();
+    if (!g_usbCdcConfigured) {
+        __set_PRIMASK(irqMask);
+        return;
+    }
     RingBufferWrite(&g_usbCdcRingBuffer, data, len);
-    __enable_irq();
+    __set_PRIMASK(irqMask);
 
     PubValueMsg(USB_MSG_SEND_CDC, 0);
+}
+
+void UsbCdcSetConfigured(bool configured)
+{
+    uint32_t irqMask = __get_PRIMASK();
+    __disable_irq();
+    g_usbCdcConfigured = configured;
+    g_usbCdcTxState = USB_CDC_TX_IDLE;
+    g_usbCdcTxLen = 0;
+    RingBufferClear(&g_usbCdcRingBuffer);
+    __set_PRIMASK(irqMask);
 }
 
 void UsbCdcTransmitComplete(void)
@@ -125,7 +152,7 @@ static void UsbCdcSendFromRingBuffer(void)
 {
     uint8_t sendRet;
 
-    if (g_usbCdcTxState == USB_CDC_TX_ACTIVE) {
+    if (!g_usbCdcConfigured || g_usbCdcTxState == USB_CDC_TX_ACTIVE) {
         return;
     }
 

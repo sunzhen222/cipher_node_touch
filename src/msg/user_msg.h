@@ -23,6 +23,7 @@ enum {
 enum {
     USB_MSG_ISR_HANDLER = USB_MSG_BASE,
     USB_MSG_SEND_CDC,
+    USB_MSG_VBUS_CHANGED,
 };
 
 enum {
@@ -30,6 +31,7 @@ enum {
     UI_MSG_HOME,
     UI_MSG_REFRESH,
     UI_MSG_RELOAD_THEME,
+    UI_MSG_DISPLAY_SLEEP,
 };
 
 enum {

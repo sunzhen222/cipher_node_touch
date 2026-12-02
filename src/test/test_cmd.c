@@ -20,6 +20,9 @@
 #include "battery.h"
 #include "at_command.h"
 #include "mqtt.h"
+#include "background_task.h"
+#include "device_settings.h"
+#include "user_msg.h"
 #include "lvgl.h"
 
 #define CMD_MAX_ARGC        16
@@ -42,6 +45,7 @@ static void ClrCpuPercentFunc(int argc, char *argv[]);
 static void HeapInfoFunc(int argc, char *argv[]);
 static void LvglMemInfoFunc(int argc, char *argv[]);
 static void GetTickFunc(int argc, char *argv[]);
+static void WakeAfterFunc(int argc, char *argv[]);
 static void RebootFunc(int argc, char *argv[]);
 static void EraseFlashFunc(int argc, char *argv[]);
 static void WriteFlashFunc(int argc, char *argv[]);
@@ -66,6 +70,7 @@ static const TestCmdItem_t g_testCmdTable[] = {
     {"heap info",               HeapInfoFunc            },
     {"lvgl mem",                LvglMemInfoFunc         },
     {"get tick",                GetTickFunc             },
+    {"wake after:",             WakeAfterFunc           },
     {"reboot",                  RebootFunc              },
     {"erase flash:",            EraseFlashFunc          },
     {"write flash:",            WriteFlashFunc          },
@@ -271,6 +276,8 @@ static void GetTickFunc(int argc, char *argv[])
     printf("os tick=%lu\n", osTick);
     printf("sys start for %ludays %luhours %luminute %lusecond\n", day, hour, min, sec);
     printf("micro second:%lu\n", GetMicroSecCount());
+    printf("suppressed ticks=%lu\n", g_suppressedTicks);
+    printf("stop entries=%lu\n", g_stopCount);
 }
 
 static void RebootFunc(int argc, char *argv[])
@@ -278,6 +285,30 @@ static void RebootFunc(int argc, char *argv[])
     UNUSED(argc);
     UNUSED(argv);
     NVIC_SystemReset();
+}
+
+static int32_t WakeForTest(const void *data, uint32_t size)
+{
+    UNUSED(data);
+    UNUSED(size);
+    bool touchWake = DeviceSettingsGetTouchWakeupEnabled();
+    if (touchWake) {
+        EXTI->SWIER = EXTI_SWIER_SWIER8;
+    } else {
+        PubValueMsg(BACKGROUND_MSG_UNLOCK_SCREEN, 0);
+    }
+    return 0;
+}
+
+static void WakeAfterFunc(int argc, char *argv[])
+{
+    VALUE_CHECK(argc, 1);
+    uint32_t seconds = 0;
+    int parsed = sscanf(argv[0], "%lu", &seconds);
+    if (parsed == 1 && seconds > 0 && seconds <= 3600) {
+        AsyncExecute(WakeForTest, NULL, 0, seconds * 1000);
+        printf("wake after %lu s\n", seconds);
+    }
 }
 
 static void EraseFlashFunc(int argc, char *argv[])

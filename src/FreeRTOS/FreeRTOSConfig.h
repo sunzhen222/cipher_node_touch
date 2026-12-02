@@ -61,7 +61,7 @@ extern uint32_t SystemCoreClock;
 #define configSUPPORT_DYNAMIC_ALLOCATION            1
 #define configUSE_IDLE_HOOK                         0
 #define configUSE_TICK_HOOK                         0
-#define configCPU_CLOCK_HZ                          ( 168000000 )
+#define configCPU_CLOCK_HZ                          SystemCoreClock
 #define configTICK_RATE_HZ                          ((TickType_t)1000)
 #define configMAX_PRIORITIES                        ( 56 )
 #define configMINIMAL_STACK_SIZE                    ((uint16_t)128)
@@ -75,7 +75,7 @@ extern uint32_t SystemCoreClock;
 #define configUSE_COUNTING_SEMAPHORES               1
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION     0
 #define configGENERATE_RUN_TIME_STATS               1
-#define configUSE_TICKLESS_IDLE                     0
+#define configUSE_TICKLESS_IDLE                     1
 #define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()    ConfigureTimerForRunTimeStats()
 #define portGET_RUN_TIME_COUNTER_VALUE()            GetRunTimeCounter()
 
@@ -154,7 +154,8 @@ standard names. */
 /* USER CODE BEGIN Defines */
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */
 
-#define configPRE_SLEEP_PROCESSING( x ) {x = 0;}
+#define traceINCREASE_TICK_COUNT(ticks)      (g_suppressedTicks += (ticks))
+#define portSUPPRESS_TICKS_AND_SLEEP(ticks)  SuppressIdleTicks(ticks)
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */

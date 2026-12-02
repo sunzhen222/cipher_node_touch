@@ -2,6 +2,7 @@
 #include "string.h"
 #include "stdio.h"
 #include "user_assert.h"
+#include "drv_gpio.h"
 
 #define TIMER1_DMA_BUFFER_SIZE          20
 
@@ -14,6 +15,7 @@ TIM_HandleTypeDef htim4;
 TIM_HandleTypeDef htim5;
 DMA_HandleTypeDef hdma_tim1_ch1;
 static volatile bool g_timer1DmaWorking = false;
+static bool g_timer5PwmRunning;
 static uint16_t g_timer1DmaBuffer[TIMER1_DMA_BUFFER_SIZE], g_timer1DmaChangeBuffer[TIMER1_DMA_BUFFER_SIZE];
 uint32_t g_timer1DmaLength;
 
@@ -26,7 +28,7 @@ void Timer1Init(void)
 
     __HAL_RCC_TIM1_CLK_ENABLE();
     htim1.Instance = TIM1;
-    htim1.Init.Prescaler = 167;
+    htim1.Init.Prescaler = 83;
     htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
     htim1.Init.Period = 19999;
     htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
@@ -102,6 +104,8 @@ void Timer1DmaStart(uint16_t *pData, uint32_t length)
         memcpy(g_timer1DmaBuffer, pData, length * sizeof(uint16_t));
         memcpy(g_timer1DmaChangeBuffer, pData, length * sizeof(uint16_t));
         g_timer1DmaWorking = true;
+        __HAL_TIM_CLEAR_FLAG(&htim3, TIM_FLAG_UPDATE);
+        HAL_TIM_Base_Start_IT(&htim3);
     } else {
         //allready working, change value only
         __disable_irq();
@@ -114,13 +118,12 @@ void Timer1DmaStart(uint16_t *pData, uint32_t length)
 void Timer1DmaStop(void)
 {
     g_timer1DmaWorking = false;
+    HAL_TIM_Base_Stop_IT(&htim3);
 }
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
-    if (htim->Instance == TIM2) {
-        HAL_IncTick();
-    } else if (htim->Instance == TIM3) {
+    if (htim->Instance == TIM3) {
         if (g_timer1DmaWorking) {
             memcpy(g_timer1DmaBuffer, g_timer1DmaChangeBuffer, g_timer1DmaLength * sizeof(uint16_t));
             HAL_DMA_Start_IT(htim1.hdma[TIM_DMA_ID_CC1], (uint32_t)g_timer1DmaBuffer, (uint32_t)&htim1.Instance->CCR1, g_timer1DmaLength);
@@ -175,8 +178,6 @@ void Timer3Init(void)
     sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
     sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
     ASSERT(HAL_TIMEx_MasterConfigSynchronization(&htim3, &sMasterConfig) == HAL_OK);
-    HAL_TIM_Base_Start_IT(&htim3);
-
     HAL_NVIC_SetPriority(TIM3_IRQn, 3, 0);
     HAL_NVIC_EnableIRQ(TIM3_IRQn);
 }
@@ -276,30 +277,34 @@ void Timer5Init(void)
     sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
     ASSERT(HAL_TIM_PWM_ConfigChannel(&htim5, &sConfigOC, TIM_CHANNEL_1) == HAL_OK);
 
-    // Configure GPIO PA0 for TIM5_CH1
-    GPIO_InitTypeDef GPIO_InitStruct = {0};
-    __HAL_RCC_GPIOA_CLK_ENABLE();
-    /**TIM5 GPIO Configuration
-    PA0     ------> TIM5_CH1
-    */
-    GPIO_InitStruct.Pin = GPIO_PIN_0;
-    GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
-    GPIO_InitStruct.Pull = GPIO_NOPULL;
-    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-    GPIO_InitStruct.Alternate = GPIO_AF2_TIM5;
-    HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
-
-    Timer5Start();
-    SetTimer5Duty(0);
-}
-
-void Timer5Start(void)
-{
-    HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_1);
+    __HAL_RCC_TIM5_CLK_DISABLE();
 }
 
 void SetTimer5Duty(uint16_t duty)
 {
+    uint32_t period = htim5.Init.Period;
+    if (duty == 0 || duty > period) {
+        GPIO_PinState level = duty == 0 ? GPIO_PIN_RESET : GPIO_PIN_SET;
+        SetGpioOutput(GPIOA, GPIO_PIN_0, level);
+        if (g_timer5PwmRunning) {
+            HAL_TIM_PWM_Stop(&htim5, TIM_CHANNEL_1);
+            __HAL_RCC_TIM5_CLK_DISABLE();
+            g_timer5PwmRunning = false;
+        }
+        return;
+    }
+    if (!g_timer5PwmRunning) {
+        GPIO_InitTypeDef pin = {0};
+        pin.Pin = GPIO_PIN_0;
+        pin.Mode = GPIO_MODE_AF_PP;
+        pin.Alternate = GPIO_AF2_TIM5;
+        __HAL_RCC_TIM5_CLK_ENABLE();
+        __HAL_TIM_SET_COMPARE(&htim5, TIM_CHANNEL_1, duty);
+        HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_1);
+        HAL_GPIO_Init(GPIOA, &pin);
+        g_timer5PwmRunning = true;
+        return;
+    }
     __HAL_TIM_SET_COMPARE(&htim5, TIM_CHANNEL_1, duty);
 }
 

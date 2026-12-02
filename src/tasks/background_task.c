@@ -11,9 +11,9 @@
 #include "sht30_app.h"
 #include "mqtt_chat.h"
 #include "at_command.h"
-#include "drv_power_switch.h"
 #include "wifi_connect.h"
 #include "lock_screen.h"
+#include "rtos_expand.h"
 
 typedef struct {
     BackgroundAsyncFunc_t func;
@@ -40,6 +40,16 @@ void CreateBackgroundTask(void)
     g_backgroundTaskHandle = osThreadNew(BackgroundTask, NULL, &backgroundTask_attributes);
     g_secondTickTimer = osTimerNew(SecondTickTimerFunc, osTimerPeriodic, NULL, NULL);
     osTimerStart(g_secondTickTimer, 1000);
+}
+
+void BackgroundSetPeriodicEnabled(bool enabled)
+{
+    bool running = osTimerIsRunning(g_secondTickTimer);
+    if (enabled && !running) {
+        osTimerStart(g_secondTickTimer, 1000);
+    } else if (!enabled && running) {
+        osTimerStop(g_secondTickTimer);
+    }
 }
 
 /// @brief Notify the background task to execute a function.
@@ -74,22 +84,19 @@ static void BackgroundTask(void *argument)
     Message_t rcvMsg;
     osStatus_t ret;
     printf("device started\n");
-    PowerSwitchSetSource(POWER_SOURCE_WIFI, true);
-    osDelay(2000);
     AtCommandLock();
-    SendAtCommand("ATE0");
+    WifiRadioStart();
     AtCommandUnlock();
+    PrepareStopClock();
     LockScreenInit();
     while (1) {
-        ret = osMessageQueueGet(g_backgroundQueue, &rcvMsg, NULL, 10000);
+        ret = osMessageQueueGet(g_backgroundQueue, &rcvMsg, NULL, osWaitForever);
         if (ret != osOK) {
             continue;
         }
         switch (rcvMsg.id) {
         case BACKGROUND_MSG_SECOND: {
-            static uint32_t sensorTick = 0;
             static uint32_t wifiTick = 0;
-            sensorTick++;
             wifiTick++;
             Sht30AppRefresh(false);
             if (wifiTick % 10 == 0) {
@@ -120,6 +127,12 @@ static void BackgroundTask(void *argument)
         break;
         case BACKGROUND_MSG_REFRESH_BATTERY: {
             SendBatteryInfoToUi();
+            bool locked = IsScreenLocked();
+            if (locked) {
+                BatteryStatus battery = GetBatteryStatus();
+                bool wifiOff = WifiRadioIsOff();
+                BackgroundSetPeriodicEnabled(!wifiOff || battery != BATTERY_NORMAL);
+            }
         }
         break;
         case BACKGROUND_MSG_LORA_IRQ: {

@@ -14,14 +14,12 @@
 #include "device_settings.h"
 #include "snapshot.h"
 
-#define LVGL_TICK                       5
+#define BACKLIGHT_START_DELAY_MS    100
 
 
 osThreadId_t g_uiTaskHandle;
-osTimerId_t g_lvglTickTimer;
 
 static void UiTask(void *argument);
-static void LvglTickTimerFunc(void *argument);
 
 
 void CreateUiTask(void)
@@ -32,8 +30,6 @@ void CreateUiTask(void)
         .priority = (osPriority_t) osPriorityHigh,
     };
     g_uiTaskHandle = osThreadNew(UiTask, NULL, &testtTask_attributes);
-    g_lvglTickTimer = osTimerNew(LvglTickTimerFunc, osTimerPeriodic, NULL, NULL);
-    osTimerStart(g_lvglTickTimer, LVGL_TICK);
 }
 
 static void UiTask(void *argument)
@@ -41,14 +37,17 @@ static void UiTask(void *argument)
     UNUSED(argument);
     Message_t rcvMsg;
     osStatus_t ret;
-    uint32_t startTick = 0;
+    uint32_t waitTime = 0;
+    bool starting = true;
     lv_display_t *disp;
     lv_theme_t *theme;
 
     lv_init();
+    lv_tick_set_cb(HAL_GetTick);
     lv_port_disp_init();
     lv_port_indev_init();
     disp = lv_display_get_default();
+    bool displaySleeping = false;
     theme = lv_theme_pocket_init(disp);
     lv_display_set_theme(disp, theme);
 
@@ -56,9 +55,10 @@ static void UiTask(void *argument)
     EnterNewPage(&g_homePage);
     SetLcdBackLight(0);
     RegisterButtonSnapshot();
+    uint32_t startTick = HAL_GetTick();
 
     while (1) {
-        ret = osMessageQueueGet(g_uiQueue, &rcvMsg, NULL, 10);
+        ret = osMessageQueueGet(g_uiQueue, &rcvMsg, NULL, waitTime);
         if (ret == osOK) {
             switch (rcvMsg.id) {
             case UI_MSG_USER_EVENT: {
@@ -72,8 +72,19 @@ static void UiTask(void *argument)
             }
             break;
             case UI_MSG_REFRESH: {
+                if (displaySleeping) {
+                    lv_display_enable_invalidation(disp, true);
+                    displaySleeping = false;
+                }
                 lv_obj_invalidate(lv_screen_active());
                 lv_refr_now(disp);
+            }
+            break;
+            case UI_MSG_DISPLAY_SLEEP: {
+                if (!displaySleeping) {
+                    lv_display_enable_invalidation(disp, false);
+                    displaySleeping = true;
+                }
             }
             break;
             case UI_MSG_RELOAD_THEME: {
@@ -89,20 +100,18 @@ static void UiTask(void *argument)
                 SRAM_FREE(rcvMsg.buffer);
             }
         }
-        lv_timer_handler();
-        if (startTick < 10) {
-            startTick++;
-            if (startTick == 10) {
+        waitTime = osWaitForever;
+        if (!displaySleeping) {
+            waitTime = lv_timer_handler();
+        }
+        if (starting) {
+            uint32_t elapsed = HAL_GetTick() - startTick;
+            if (elapsed >= BACKLIGHT_START_DELAY_MS) {
+                starting = false;
                 SetLcdBackLight(DeviceSettingsGetBrightness());
+            } else if (waitTime > BACKLIGHT_START_DELAY_MS - elapsed) {
+                waitTime = BACKLIGHT_START_DELAY_MS - elapsed;
             }
         }
     }
 }
-
-
-static void LvglTickTimerFunc(void *argument)
-{
-    UNUSED(argument);
-    lv_tick_inc(LVGL_TICK);
-}
-

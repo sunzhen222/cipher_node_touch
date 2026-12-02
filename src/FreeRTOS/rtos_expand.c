@@ -8,6 +8,7 @@
 #include "user_memory.h"
 
 volatile uint32_t FreeRTOSRunTimeTicks;
+volatile uint32_t g_suppressedTicks;
 uint32_t FreeRTOSRunTimeTicksBak;
 TaskStatus_t *g_taskStatusArray;
 
@@ -108,21 +109,6 @@ uint32_t GetRunTimeCounter(void)
 void ConfigureTimerForRunTimeStats(void)
 {
     FreeRTOSRunTimeTicks = 0;
-}
-
-#include "stm32f4xx_hal.h"
-
-extern TIM_HandleTypeDef htim2;
-
-//u32 is enough to calculate the time difference.
-uint32_t GetMicroSecCount(void)
-{
-    uint32_t microSecCount;
-    ASSERT(HAL_TIM_Base_Stop_IT(&htim2) == HAL_OK);
-    microSecCount = osKernelGetTickCount() * 1000;
-    microSecCount += __HAL_TIM_GET_COUNTER(&htim2);
-    ASSERT(HAL_TIM_Base_Start_IT(&htim2) == HAL_OK);
-    return microSecCount;
 }
 
 #define MAX_TASK_NUM    10

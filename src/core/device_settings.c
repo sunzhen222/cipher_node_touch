@@ -348,11 +348,30 @@ void DeviceSettingsTest(int argc, char *argv[])
         printf("device settings test err\n");
         return;
     }
-    if (strcmp(argv[0], "save") == 0) {
+    int timeoutCommand = strcmp(argv[0], "timeout");
+    int touchCommand = strcmp(argv[0], "touch_wake");
+    int saveCommand = strcmp(argv[0], "save");
+    int printCommand = strcmp(argv[0], "print");
+    int jsonCommand = strcmp(argv[0], "json");
+    if (argc == 2 && touchCommand == 0) {
+        int enable = strcmp(argv[1], "1");
+        int disable = strcmp(argv[1], "0");
+        if (enable == 0 || disable == 0) {
+            DeviceSettingsSetTouchWakeupEnabled(enable == 0);
+            printf("touch wake %d\n", enable == 0);
+        }
+    } else if (saveCommand == 0) {
         SaveDeviceSettings();
-    } else if (strcmp(argv[0], "print") == 0) {
+    } else if (printCommand == 0) {
         PrintDeviceSettings();
-    } else if (strcmp(argv[0], "json") == 0) {
+    } else if (argc == 2 && timeoutCommand == 0) {
+        uint32_t seconds = 0;
+        int parsed = sscanf(argv[1], "%lu", &seconds);
+        if (parsed == 1 && seconds > 0 && seconds <= 3600) {
+            DeviceSettingsSetLockScreenTime(seconds);
+            printf("screen timeout %lu s\n", seconds);
+        }
+    } else if (jsonCommand == 0) {
         char *jsonString;
         uint32_t size;
         W25qxx_ReadBytes((uint8_t *)&size, FLASH_ADDR_DEVICE_SETTINGS, sizeof(size));

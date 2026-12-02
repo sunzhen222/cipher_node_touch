@@ -18,7 +18,6 @@
 #include "user_utils.h"
 #include "user_msg.h"
 #include "cmd_task.h"
-#include "test_task.h"
 #include "usb_task.h"
 #include "background_task.h"
 #include "ui_task.h"
@@ -42,7 +41,6 @@ void Startup(void)
 {
     GpioInit();
     Uart1Init();
-    Uart2Init();
     AtCommandInit();
     AdcInit();
     cm_backtrace_init("cipher_node_touch", GetHardwareVersionString(), GetSoftwareVersionString());
@@ -68,12 +66,10 @@ void Startup(void)
 
     //hardware start
     Uart1Start();
-    Uart2Start();
 
     UserMsgInit();
     WifiTestInit();
     CreateCmdTask();
-    CreateTestTask();
     CreateUsbTask();
     CreateBackgroundTask();
     CreateUiTask();

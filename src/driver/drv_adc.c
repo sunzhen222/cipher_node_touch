@@ -75,6 +75,7 @@ int32_t GetMcuTemperatureCx10(void)
 {
     uint32_t tempAdcValue = GetAdcValue(ADC_CHANNEL_TEMPSENSOR, ADC_SAMPLETIME_480CYCLES);
     uint32_t vrefAdcValue = GetAdcValue(ADC_CHANNEL_VREFINT, ADC_SAMPLETIME_480CYCLES);
+    ADC123_COMMON->CCR &= ~ADC_CCR_TSVREFE;
     int32_t tempAdcValueAtCalVref;
     int32_t cal1 = (int32_t)(*TEMPSENSOR_CAL1_ADDR);
     int32_t cal2 = (int32_t)(*TEMPSENSOR_CAL2_ADDR);

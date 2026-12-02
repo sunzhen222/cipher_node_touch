@@ -9,15 +9,20 @@
 #include "device_settings.h"
 #include "test_cmd.h"
 #include "protocol_parse.h"
+#include "cmsis_os2.h"
 #include <stdlib.h>
 
 #define LORA_SEND_TICK_ENABLE    0
 
 static void LoraCallback(uint16_t type, uint8_t *buf, uint16_t len);
 static void LoraTestFunc(int argc, char *argv[]);
+static uint8_t ApplyLoraSettings(void);
 
 llcc68_handle_t g_llcc64Handle, g_llcc64Handle2;
 static volatile bool g_loraTxBusy = false;
+static osMutexId_t g_loraMutex;
+static bool g_loraSuspended;
+static bool g_loraSleeping;
 typedef enum {
     LORA_WIRELESS_STATUS_UNKNOWN = 0,
     LORA_WIRELESS_STATUS_INIT_OK,
@@ -40,7 +45,7 @@ const char *LoraGetWirelessStatus(void)
     }
 }
 
-void LoraInit(void)
+static void InitLoraRadio(void)
 {
     uint8_t ret;
     uint8_t modulation;
@@ -67,7 +72,7 @@ void LoraInit(void)
         ret = llcc68_init(&g_llcc64Handle);
         CHECK_ERRCODE_BREAK("llcc68_init", ret);
         /* enter standby */
-        ret = llcc68_set_standby(&g_llcc64Handle, LLCC68_CLOCK_SOURCE_XTAL_32MHZ);
+        ret = llcc68_set_standby(&g_llcc64Handle, LLCC68_CLOCK_SOURCE_RC_13M);
         CHECK_ERRCODE_BREAK("llcc68_set_standby", ret);
         /* set stop timer on preamble */
         ret = llcc68_set_stop_timer_on_preamble(&g_llcc64Handle, LLCC68_LORA_DEFAULT_STOP_TIMER_ON_PREAMBLE);
@@ -130,16 +135,22 @@ void LoraInit(void)
         CHECK_ERRCODE_BREAK("llcc68_set_tx_clamp_config", ret);
     } while (0);
     if (ret == 0) {
-        ret = LoraSettings();
+        ret = ApplyLoraSettings();
         if (ret != 0) {
             printf("LoraSettings err,0x%X\r\n", ret);
         }
     }
+}
 
+void LoraInit(void)
+{
+    g_loraMutex = osMutexNew(NULL);
+    ASSERT(g_loraMutex != NULL);
+    InitLoraRadio();
     RegisterTestCmd("lora:", LoraTestFunc);
 }
 
-uint8_t LoraSettings(void)
+static uint8_t ApplyLoraSettings(void)
 {
     uint8_t ret;
     uint32_t reg;
@@ -183,6 +194,49 @@ uint8_t LoraSettings(void)
     return 0;
 }
 
+uint8_t LoraSettings(void)
+{
+    osMutexAcquire(g_loraMutex, osWaitForever);
+    uint8_t result = 0;
+    if (!g_loraSuspended) {
+        result = ApplyLoraSettings();
+    }
+    osMutexRelease(g_loraMutex);
+    return result;
+}
+
+static void SleepLoraRadio(void)
+{
+    if (g_loraSleeping || g_loraTxBusy || !g_llcc64Handle.inited) {
+        return;
+    }
+    uint8_t status = llcc68_set_standby(&g_llcc64Handle, LLCC68_CLOCK_SOURCE_RC_13M);
+    if (status == 0) {
+        status = llcc68_set_sleep(&g_llcc64Handle, LLCC68_START_MODE_COLD, LLCC68_BOOL_FALSE);
+    }
+    g_loraSleeping = status == 0;
+}
+
+void LoraSuspend(void)
+{
+    osMutexAcquire(g_loraMutex, osWaitForever);
+    g_loraSuspended = true;
+    SleepLoraRadio();
+    osMutexRelease(g_loraMutex);
+}
+
+void LoraResume(void)
+{
+    osMutexAcquire(g_loraMutex, osWaitForever);
+    bool suspended = g_loraSuspended;
+    g_loraSuspended = false;
+    if (suspended && !g_loraTxBusy) {
+        InitLoraRadio();
+        g_loraSleeping = false;
+    }
+    osMutexRelease(g_loraMutex);
+}
+
 void LoraSendData(const void *data, uint16_t length)
 {
     //PrintArray("send lora", data, length);
@@ -191,6 +245,11 @@ void LoraSendData(const void *data, uint16_t length)
 
 void DoLoraSendData(const void *data, uint16_t length)
 {
+    osMutexAcquire(g_loraMutex, osWaitForever);
+    if (g_loraSuspended) {
+        osMutexRelease(g_loraMutex);
+        return;
+    }
     uint8_t ret;
     do {
 #if (LORA_SEND_TICK_ENABLE == 1)
@@ -202,6 +261,11 @@ void DoLoraSendData(const void *data, uint16_t length)
         ret = llcc68_lora_send(data, length);
         CHECK_ERRCODE_BREAK("llcc68_lora_send", ret);
     } while (0);
+    if (ret != 0) {
+        g_loraTxBusy = false;
+        LORA_TX_LED_OFF();
+    }
+    osMutexRelease(g_loraMutex);
     //PrintArray("send lora", data, length);
 }
 
@@ -350,7 +414,14 @@ uint8_t llcc68_lora_check_packet_error(llcc68_bool_t *enable)
 }
 void LoraIrqHandler(void)
 {
-    llcc68_irq_handler(&g_llcc64Handle);
+    osMutexAcquire(g_loraMutex, osWaitForever);
+    if (!g_loraSleeping) {
+        llcc68_irq_handler(&g_llcc64Handle);
+        if (g_loraSuspended) {
+            SleepLoraRadio();
+        }
+    }
+    osMutexRelease(g_loraMutex);
 }
 
 bool LoraTxBusy(void)
@@ -363,7 +434,9 @@ static void LoraCallback(uint16_t type, uint8_t *buf, uint16_t len)
     switch (type) {
     case LLCC68_IRQ_TX_DONE : {
         g_loraTxBusy = false;
-        llcc68_lora_set_continuous_receive_mode();
+        if (!g_loraSuspended) {
+            llcc68_lora_set_continuous_receive_mode();
+        }
         LORA_TX_LED_OFF();
 #if (LORA_SEND_TICK_ENABLE == 1)
         printf("send tick=%lu\n", HAL_GetTick() - g_sendTick);
@@ -426,6 +499,13 @@ static void LoraCallback(uint16_t type, uint8_t *buf, uint16_t len)
     }
     break;
     case LLCC68_IRQ_TIMEOUT : {
+        if (g_loraTxBusy) {
+            g_loraTxBusy = false;
+            LORA_TX_LED_OFF();
+            if (!g_loraSuspended) {
+                llcc68_lora_set_continuous_receive_mode();
+            }
+        }
         printf("llcc68: irq timeout.\n");
     }
     break;
@@ -461,7 +541,15 @@ static void LoraTestFunc(int argc, char *argv[])
             printf("lora readreg invalid reg:%s\n", argv[1]);
             return;
         }
-        if (llcc68_read_register(&g_llcc64Handle, (uint16_t)reg, &value, 1) != 0) {
+        osMutexAcquire(g_loraMutex, osWaitForever);
+        if (g_loraSuspended) {
+            osMutexRelease(g_loraMutex);
+            printf("lora is suspended\n");
+            return;
+        }
+        uint8_t result = llcc68_read_register(&g_llcc64Handle, (uint16_t)reg, &value, 1);
+        osMutexRelease(g_loraMutex);
+        if (result != 0) {
             printf("lora read reg 0x%04lX failed\n", reg);
             return;
         }

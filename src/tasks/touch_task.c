@@ -5,6 +5,7 @@
 #include "user_utils.h"
 #include "lock_screen.h"
 #include "user_msg.h"
+#include "device_settings.h"
 
 osThreadId_t g_touchTaskHandle;
 osSemaphoreId_t g_touchSem = NULL;
@@ -40,14 +41,23 @@ static void TouchTask(void *argument)
     osDelay(50);
 
     while (1) {
-        waitTime = g_touchStatus.touch ? 1000 : osWaitForever;
+        bool locked = IsScreenLocked();
+        bool touchWake = DeviceSettingsGetTouchWakeupEnabled();
+        waitTime = (!locked || touchWake) && g_touchStatus.touch ? 1000 : osWaitForever;
         ClearLockScreenTime();
-        if (IsScreenLocked()) {
+        if (locked && touchWake) {
             PubValueMsg(BACKGROUND_MSG_UNLOCK_SCREEN, 0);
         }
         osSemaphoreAcquire(g_touchSem, waitTime);
         osKernelLock();
-        TouchGetStatus(&g_touchStatus);
+        locked = IsScreenLocked();
+        if (!locked || touchWake) {
+            TouchGetStatus(&g_touchStatus);
+        } else {
+            g_touchStatus = (TouchStatus_t) {
+                0
+            };
+        }
         osKernelUnlock();
     }
 }

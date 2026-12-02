@@ -25,7 +25,6 @@ void Timer4Clear(void);
 void Timer4Start(void);
 void Timer4Stop(void);
 void Timer5Init(void);
-void Timer5Start(void);
 void SetTimer5Duty(uint16_t duty);
 
 #endif

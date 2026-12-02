@@ -5,12 +5,98 @@
 #include "user_assert.h"
 #include "ring_buffer.h"
 #include "drv_uart.h"
+#include "drv_power_switch.h"
 
 #define AT_COMMAND_RING_SIZE     (AT_COMMAND_MAX_LENGTH * 4)
 
 static uint8_t g_atCommandRingRawBuffer[AT_COMMAND_RING_SIZE];
 static RingBuffer_t g_atCommandRingBuffer;
 static osMutexId_t g_atCommandMutex;
+static bool g_wifiRadioOff = true;
+static void WriteAtCommand(const char *cmd);
+
+/* The caller holds the AT mutex. Consume the complete response before issuing
+ * the next query. A missing or unfamiliar reply leaves the radio powered. */
+static bool QueryAtReply(const char *command, const char *expected)
+{
+    char line[AT_COMMAND_MAX_LENGTH];
+    bool matched = expected == NULL;
+    ClearReceivedAtCommand();
+    WriteAtCommand(command);
+    uint32_t start = osKernelGetTickCount();
+    uint32_t elapsed = 0;
+    while (elapsed < 500) {
+        bool received = GetReceivedAtCommand(line, 500 - elapsed);
+        if (!received) {
+            break;
+        }
+        TrimLineEnd(line);
+        int terminal = strcmp(line, "OK");
+        int error = strncmp(line, "ERROR", 5);
+        if (terminal == 0) {
+            return matched;
+        }
+        if (error == 0) {
+            break;
+        }
+        if (expected != NULL) {
+            int result = strcmp(line, expected);
+            matched |= result == 0;
+        }
+        elapsed = osKernelGetTickCount() - start;
+    }
+    return false;
+}
+
+bool WifiRadioIsOff(void)
+{
+    return g_wifiRadioOff;
+}
+
+static void WakeWifiRadio(void)
+{
+    if (!g_wifiRadioOff) {
+        return;
+    }
+    PowerSwitchSetSource(POWER_SOURCE_WIFI, true);
+    osDelay(5);
+    Uart2Init();
+    Uart2Start();
+    osDelay(2000);
+    QueryAtReply("ATE0", NULL);
+    g_wifiRadioOff = false;
+}
+
+void WifiRadioStart(void)
+{
+    WakeWifiRadio();
+    ParkIdleWifiRadio();
+}
+
+void ParkIdleWifiRadio(void)
+{
+    if (g_wifiRadioOff) {
+        return;
+    }
+    bool stationOnly = QueryAtReply("AT+WMODE?", "+WMODE:1");
+    if (!stationOnly) {
+        return;
+    }
+    bool manualConnect = QueryAtReply("AT+WAUTOCONN?", "+WAUTOCONN:0");
+    if (!manualConnect) {
+        return;
+    }
+    bool bluetoothOff = QueryAtReply("AT+BLEMODE?", "+BLEMODE:9");
+    if (!bluetoothOff) {
+        return;
+    }
+    bool idle = QueryAtReply("AT+STAINFO?", "+STAINFO:0");
+    if (idle) {
+        Uart2Suspend();
+        PowerSwitchSetSource(POWER_SOURCE_WIFI, false);
+        g_wifiRadioOff = true;
+    }
+}
 
 void AtCommandInit(void)
 {
@@ -122,11 +208,17 @@ void ProcessAtCommand(void)
 
 void SendAtCommand(const char *cmd)
 {
+    WakeWifiRadio();
+    WriteAtCommand(cmd);
+}
+
+static void WriteAtCommand(const char *cmd)
+{
     ASSERT(cmd != NULL);
     uint32_t len = strlen(cmd);
     HAL_UART_Transmit(&huart2, (uint8_t *)cmd, len, 1000);
-    char newline[2] = "\r\n";
-    HAL_UART_Transmit(&huart2, (uint8_t *)newline, 2, 1000);
+    uint8_t newline[] = {'\r', '\n'};
+    HAL_UART_Transmit(&huart2, newline, sizeof(newline), 1000);
 }
 
 void TrimLineEnd(char *str)

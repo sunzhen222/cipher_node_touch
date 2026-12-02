@@ -158,6 +158,7 @@ static int8_t CDC_Init_FS(void)
     //printf("cdc init\r\n");
     USBD_CDC_SetTxBuffer(&hUsbDeviceFS, UserTxBufferFS, 0);
     USBD_CDC_SetRxBuffer(&hUsbDeviceFS, UserRxBufferFS);
+    UsbCdcSetConfigured(true);
     return (USBD_OK);
     /* USER CODE END 3 */
 }
@@ -169,6 +170,7 @@ static int8_t CDC_Init_FS(void)
 static int8_t CDC_DeInit_FS(void)
 {
     /* USER CODE BEGIN 4 */
+    UsbCdcSetConfigured(false);
     return (USBD_OK);
     /* USER CODE END 4 */
 }
@@ -297,9 +299,16 @@ uint8_t CDC_Transmit_FS(uint8_t *Buf, uint16_t Len)
     uint8_t result = USBD_OK;
     uint8_t lastIdx;
 
-    USBD_CDC_HandleTypeDef *hcdc = (USBD_CDC_HandleTypeDef*)hUsbDeviceFS.pClassData;
+    uint8_t classId = USBD_CoreFindEP(&hUsbDeviceFS, CDC_IN_EP);
+    if (classId >= USBD_MAX_SUPPORTED_CLASS) {
+        return USBD_FAIL;
+    }
+    USBD_CDC_HandleTypeDef *hcdc = hUsbDeviceFS.pClassDataCmsit[classId];
+    if (hcdc == NULL) {
+        return USBD_FAIL;
+    }
     lastIdx = hUsbDeviceFS.classId;
-    hUsbDeviceFS.classId = USBD_CoreFindEP(&hUsbDeviceFS, CDC_IN_EP);
+    hUsbDeviceFS.classId = classId;
     if (hcdc->TxState != 0) {
         hUsbDeviceFS.classId = lastIdx;
         return USBD_BUSY;

@@ -79,11 +79,20 @@ void TouchReset(void)
 
 void TouchOnOff(bool on)
 {
+    GPIO_InitTypeDef pin = {0};
+    pin.Pin = TOUCH_INT_PIN;
     if (on) {
         TOUCH_RESET_HIGH();
+        osDelay(100);
+        pin.Mode = GPIO_MODE_IT_FALLING;
+        pin.Pull = GPIO_PULLUP;
+        __HAL_GPIO_EXTI_CLEAR_IT(TOUCH_INT_PIN);
     } else {
+        HAL_GPIO_DeInit(TOUCH_INT_GPIO, TOUCH_INT_PIN);
+        pin.Mode = GPIO_MODE_ANALOG;
         TOUCH_RESET_LOW();
     }
+    HAL_GPIO_Init(TOUCH_INT_GPIO, &pin);
 }
 
 /// @brief Get touch status, including touch state, X/Y coordinate.

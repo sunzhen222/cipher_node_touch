@@ -13,5 +13,6 @@ extern DMA_HandleTypeDef hdma_spi1_tx;
 extern DMA_HandleTypeDef hdma_spi3_tx;
 
 void SpiInit(void);
+void Spi1SetPins(bool enabled);
 
 #endif

@@ -5,6 +5,7 @@
 #include "test_cmd.h"
 #include "drv_gpio.h"
 #include "drv_spi.h"
+#include "drv_power_switch.h"
 #include "cmsis_os2.h"
 #include "user_memory.h"
 #include "lvgl.h"
@@ -29,8 +30,12 @@
 #define LCD_CS_HIGH()                   HAL_GPIO_WritePin(LCD_CS_GPIO, LCD_CS_PIN, GPIO_PIN_SET)
 #define LCD_CS_LOW()                    HAL_GPIO_WritePin(LCD_CS_GPIO, LCD_CS_PIN, GPIO_PIN_RESET)
 
+#define LCD_CMD_DISPLAY_OFF             0x28
+#define LCD_CMD_SLEEP_IN                0x10
+
 SPI_HandleTypeDef *g_lcdSpi = NULL;
 static bool g_lcdIsOpen = false;
+static bool g_lcdPowerOff;
 
 static void LcdTestFunc(int argc, char *argv[]);
 static void LcdSpiWrite(const void *buff, uint32_t num);
@@ -57,20 +62,34 @@ void LcdInit(void)
 
 void LcdOpen(void)
 {
-    g_lcdIsOpen = true;
+    if (g_lcdPowerOff) {
+        PowerSwitchSetSource(POWER_SOURCE_LCD, true);
+        osDelay(5);
+        g_lcdPowerOff = false;
+    }
+    Spi1SetPins(true);
     SetGpioOutput(LCD_RESET_GPIO, LCD_RESET_PIN, GPIO_PIN_SET);
     SetGpioOutput(LCD_DC_GPIO, LCD_DC_PIN, GPIO_PIN_SET);
     SetGpioOutput(LCD_CS_GPIO, LCD_CS_PIN, GPIO_PIN_SET);
     LcdReset();
     LcdConfig();
+    g_lcdIsOpen = true;
 }
 
-void LcdClose(void)
+void LcdClose(bool powerOff)
 {
     g_lcdIsOpen = false;
-    SetGpioOutput(LCD_RESET_GPIO, LCD_RESET_PIN, GPIO_PIN_RESET);
-    SetGpioOutput(LCD_DC_GPIO, LCD_DC_PIN, GPIO_PIN_RESET);
-    SetGpioOutput(LCD_CS_GPIO, LCD_CS_PIN, GPIO_PIN_RESET);
+    LcdWriteCmd(LCD_CMD_DISPLAY_OFF);
+    LcdWriteCmd(LCD_CMD_SLEEP_IN);
+    Spi1SetPins(false);
+    if (powerOff) {
+        osDelay(120);
+        LCD_RESET_LOW();
+        LCD_DC_LOW();
+        LCD_CS_LOW();
+        PowerSwitchSetSource(POWER_SOURCE_LCD, false);
+        g_lcdPowerOff = true;
+    }
 }
 
 bool LcdIsOpen(void)

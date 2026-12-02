@@ -12,7 +12,9 @@ extern UART_HandleTypeDef huart1, huart2;
 
 void Uart1Init(void);
 void Uart1Start(void);
+void Uart1Suspend(void);
 void Uart2Init(void);
 void Uart2Start(void);
+void Uart2Suspend(void);
 
 #endif

@@ -1,6 +1,7 @@
 #include "drv_sht30.h"
 
 #include "drv_i2c.h"
+#include "cmsis_os2.h"
 #include "stm32f4xx_hal.h"
 #include "stdio.h"
 
@@ -61,7 +62,7 @@ bool Sht30Read(Sht30Data_t *data)
         return false;
     }
 
-    HAL_Delay(SHT30_MEASURE_WAIT_MS);
+    osDelay(SHT30_MEASURE_WAIT_MS + 1);
     if (HAL_I2C_Master_Receive(&hi2c2, g_sht30Addr, readBuf, sizeof(readBuf), SHT30_I2C_TIMEOUT_MS) != HAL_OK) {
         return false;
     }

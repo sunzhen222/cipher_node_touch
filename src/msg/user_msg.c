@@ -21,11 +21,13 @@ void UserMsgInit(void)
 
     SubMessageID(USB_MSG_ISR_HANDLER, g_usbQueue);
     SubMessageID(USB_MSG_SEND_CDC, g_usbQueue);
+    SubMessageID(USB_MSG_VBUS_CHANGED, g_usbQueue);
 
     SubMessageID(UI_MSG_USER_EVENT, g_uiQueue);
     SubMessageID(UI_MSG_HOME, g_uiQueue);
     SubMessageID(UI_MSG_REFRESH, g_uiQueue);
     SubMessageID(UI_MSG_RELOAD_THEME, g_uiQueue);
+    SubMessageID(UI_MSG_DISPLAY_SLEEP, g_uiQueue);
 
 
     SubMessageID(BACKGROUND_MSG_SECOND, g_backgroundQueue);

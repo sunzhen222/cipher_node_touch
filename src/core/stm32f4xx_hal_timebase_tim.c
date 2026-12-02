@@ -17,111 +17,96 @@
   */
 /* USER CODE END Header */
 
-/* Includes ------------------------------------------------------------------*/
 #include "stm32f4xx_hal.h"
-#include "stm32f4xx_hal_tim.h"
+#include "stm32f4xx_it.h"
+#include "rtos_expand.h"
 
-/* Private typedef -----------------------------------------------------------*/
-/* Private define ------------------------------------------------------------*/
-/* Private macro -------------------------------------------------------------*/
-/* Private variables ---------------------------------------------------------*/
-TIM_HandleTypeDef        htim2;
-/* Private function prototypes -----------------------------------------------*/
-/* Private functions ---------------------------------------------------------*/
+#define TIMEBASE_HZ     1000000
 
-/**
-  * @brief  This function configures the TIM2 as a time base source.
-  *         The time source is configured  to have 1ms time base with a dedicated
-  *         Tick interrupt priority.
-  * @note   This function is called  automatically at the beginning of program after
-  *         reset by HAL_Init() or at any time when clock is configured, by HAL_RCC_ClockConfig().
-  * @param  TickPriority: Tick interrupt priority.
-  * @retval HAL status
-  */
-HAL_StatusTypeDef HAL_InitTick(uint32_t TickPriority)
+/* Called with interrupts masked so a rollover and its fractional count agree. */
+static uint32_t ReadTimebaseUs(void)
 {
-    RCC_ClkInitTypeDef    clkconfig;
-    uint32_t              uwTimclock, uwAPB1Prescaler = 0U;
-
-    uint32_t              uwPrescalerValue = 0U;
-    uint32_t              pFLatency;
-    HAL_StatusTypeDef     status;
-
-    /* Enable TIM2 clock */
-    __HAL_RCC_TIM2_CLK_ENABLE();
-    /* Get clock configuration */
-    HAL_RCC_GetClockConfig(&clkconfig, &pFLatency);
-    /* Get APB1 prescaler */
-    uwAPB1Prescaler = clkconfig.APB1CLKDivider;
-    /* Compute TIM2 clock */
-    if (uwAPB1Prescaler == RCC_HCLK_DIV1) {
-        uwTimclock = HAL_RCC_GetPCLK1Freq();
-    } else {
-        uwTimclock = 2UL * HAL_RCC_GetPCLK1Freq();
+    uint32_t fraction = TIM2->CNT;
+    if ((TIM2->SR & TIM_SR_UIF) != 0) {
+        TIM2->SR = 0;
+        uwTick += 1000;
+        fraction = TIM2->CNT;
     }
-
-    /* Compute the prescaler value to have TIM2 counter clock equal to 1MHz */
-    uwPrescalerValue = (uint32_t)((uwTimclock / 1000000U) - 1U);
-
-    /* Initialize TIM2 */
-    htim2.Instance = TIM2;
-
-    /* Initialize TIMx peripheral as follow:
-
-    + Period = [(TIM2CLK/1000) - 1]. to have a (1/1000) s time base.
-    + Prescaler = (uwTimclock/1000000 - 1) to have a 1MHz counter clock.
-    + ClockDivision = 0
-    + Counter direction = Up
-    */
-    htim2.Init.Period = (1000000U / 1000U) - 1U;
-    htim2.Init.Prescaler = uwPrescalerValue;
-    htim2.Init.ClockDivision = 0;
-    htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
-    htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
-
-    status = HAL_TIM_Base_Init(&htim2);
-    if (status == HAL_OK) {
-        /* Start the TIM time Base generation in interrupt mode */
-        status = HAL_TIM_Base_Start_IT(&htim2);
-        if (status == HAL_OK) {
-            /* Enable the TIM2 global Interrupt */
-            HAL_NVIC_EnableIRQ(TIM2_IRQn);
-            /* Configure the SysTick IRQ priority */
-            if (TickPriority < (1UL << __NVIC_PRIO_BITS)) {
-                /* Configure the TIM IRQ priority */
-                HAL_NVIC_SetPriority(TIM2_IRQn, TickPriority, 0U);
-                uwTickPrio = TickPriority;
-            } else {
-                status = HAL_ERROR;
-            }
-        }
-    }
-
-    /* Return function status */
-    return status;
+    return fraction;
 }
 
-/**
-  * @brief  Suspend Tick increment.
-  * @note   Disable the tick increment by disabling TIM2 update interrupt.
-  * @param  None
-  * @retval None
-  */
+HAL_StatusTypeDef HAL_InitTick(uint32_t tickPriority)
+{
+    if (tickPriority >= (1 << __NVIC_PRIO_BITS)) {
+        return HAL_ERROR;
+    }
+    uint32_t timerClock = HAL_RCC_GetPCLK1Freq();
+    if ((RCC->CFGR & RCC_CFGR_PPRE1) != 0) {
+        timerClock *= 2;
+    }
+
+    __HAL_RCC_TIM2_CLK_ENABLE();
+    uint32_t irqMask = __get_PRIMASK();
+    __disable_irq();
+    TIM2->CR1 = 0;
+    uint32_t fraction = ReadTimebaseUs();
+    TIM2->PSC = timerClock / TIMEBASE_HZ - 1;
+    TIM2->ARR = TIMEBASE_HZ - 1;
+    TIM2->EGR = TIM_EGR_UG;
+    TIM2->SR = 0;
+    TIM2->CNT = fraction;
+    TIM2->DIER = TIM_DIER_UIE;
+    HAL_NVIC_SetPriority(TIM2_IRQn, tickPriority, 0);
+    HAL_NVIC_EnableIRQ(TIM2_IRQn);
+    uwTickPrio = tickPriority;
+    TIM2->CR1 = TIM_CR1_CEN;
+    __set_PRIMASK(irqMask);
+    return HAL_OK;
+}
+
+void TIM2_IRQHandler(void)
+{
+    uint32_t irqMask = __get_PRIMASK();
+    __disable_irq();
+    ReadTimebaseUs();
+    __set_PRIMASK(irqMask);
+}
+
+uint32_t HAL_GetTick(void)
+{
+    uint32_t irqMask = __get_PRIMASK();
+    __disable_irq();
+    uint32_t fraction = ReadTimebaseUs();
+    uint32_t milliseconds = uwTick + fraction / 1000;
+    __set_PRIMASK(irqMask);
+    return milliseconds;
+}
+
+uint32_t GetMicroSecCount(void)
+{
+    uint32_t irqMask = __get_PRIMASK();
+    __disable_irq();
+    uint32_t fraction = ReadTimebaseUs();
+    uint32_t microseconds = uwTick * 1000 + fraction;
+    __set_PRIMASK(irqMask);
+    return microseconds;
+}
+
 void HAL_SuspendTick(void)
 {
-    /* Disable TIM2 update Interrupt */
-    __HAL_TIM_DISABLE_IT(&htim2, TIM_IT_UPDATE);
+    CLEAR_BIT(TIM2->CR1, TIM_CR1_CEN);
 }
 
-/**
-  * @brief  Resume Tick increment.
-  * @note   Enable the tick increment by Enabling TIM2 update interrupt.
-  * @param  None
-  * @retval None
-  */
+/* The caller masks interrupts while restoring time TIM2 missed in Stop. */
+void AdvanceTimebaseUs(uint32_t elapsed)
+{
+    uint32_t fraction = ReadTimebaseUs() + elapsed;
+    uwTick += (fraction / TIMEBASE_HZ) * 1000;
+    TIM2->CNT = fraction % TIMEBASE_HZ;
+}
+
 void HAL_ResumeTick(void)
 {
-    /* Enable TIM2 Update interrupt */
-    __HAL_TIM_ENABLE_IT(&htim2, TIM_IT_UPDATE);
+    SET_BIT(TIM2->CR1, TIM_CR1_CEN);
 }
 

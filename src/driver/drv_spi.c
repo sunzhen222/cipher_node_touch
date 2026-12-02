@@ -23,8 +23,6 @@ void SpiInit(void)
 
 static void Spi1Init(void)
 {
-    GPIO_InitTypeDef GPIO_InitStruct = {0};
-
     __HAL_RCC_SPI1_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
     hspi1.Instance = SPI1;
@@ -41,19 +39,20 @@ static void Spi1Init(void)
     hspi1.Init.CRCPolynomial = 10;
     ASSERT(HAL_SPI_Init(&hspi1) == HAL_OK);
 
-    /**SPI1 GPIO Configuration
-    PA5     ------> SPI1_SCK
-    PA6     ------> SPI1_MISO
-    PA7     ------> SPI1_MOSI
-    */
+    Spi1SetPins(true);
+    Spi1DmaInit();
+}
+
+void Spi1SetPins(bool enabled)
+{
+    GPIO_InitTypeDef GPIO_InitStruct = {0};
     GPIO_InitStruct.Pin = GPIO_PIN_5 | GPIO_PIN_6 | GPIO_PIN_7;
-    GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
+    GPIO_InitStruct.Mode = enabled ? GPIO_MODE_AF_PP : GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
     GPIO_InitStruct.Alternate = GPIO_AF5_SPI1;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-    Spi1DmaInit();
 }
 
 
