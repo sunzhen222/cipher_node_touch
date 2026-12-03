@@ -7,6 +7,7 @@ static void I2c2Init(void);
 
 I2C_HandleTypeDef hi2c1;
 I2C_HandleTypeDef hi2c2;
+static volatile bool g_i2c1Enabled;
 
 /// @brief I2C hardware init
 /// @param
@@ -19,6 +20,10 @@ void I2cInit(void)
 
 void I2cScan(void)
 {
+    if (!g_i2c1Enabled) {
+        return;
+    }
+
     uint16_t addr;
     uint8_t cmd = 0;
     printf("hi2c1 start scanning\n");
@@ -37,6 +42,28 @@ void I2cScan(void)
     //printf("hi2c3 scaning over\n");
 }
 
+void I2c1SetEnabled(bool enabled)
+{
+    if (enabled) {
+        I2c1Init();
+    } else {
+        g_i2c1Enabled = false;
+        HAL_I2C_DeInit(&hi2c1);
+        __HAL_RCC_I2C1_CLK_DISABLE();
+
+        GPIO_InitTypeDef pin = {0};
+        pin.Pin = GPIO_PIN_6 | GPIO_PIN_7;
+        pin.Mode = GPIO_MODE_ANALOG;
+        pin.Pull = GPIO_NOPULL;
+        HAL_GPIO_Init(GPIOB, &pin);
+    }
+}
+
+bool I2c1IsEnabled(void)
+{
+    return g_i2c1Enabled;
+}
+
 bool GetFirstI2cDeviceAddr(I2C_HandleTypeDef *hi2c, uint8_t *addr)
 {
     uint8_t tempAddr;
@@ -52,9 +79,16 @@ bool GetFirstI2cDeviceAddr(I2C_HandleTypeDef *hi2c, uint8_t *addr)
 
 static void I2c1Init(void)
 {
-    GPIO_InitTypeDef GPIO_InitStruct = {0};
+    GPIO_InitTypeDef pin = {0};
 
     __HAL_RCC_GPIOB_CLK_ENABLE();
+    pin.Pin = GPIO_PIN_6 | GPIO_PIN_7;
+    pin.Mode = GPIO_MODE_AF_OD;
+    pin.Pull = GPIO_NOPULL;
+    pin.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    pin.Alternate = GPIO_AF4_I2C1;
+    HAL_GPIO_Init(GPIOB, &pin);
+
     __HAL_RCC_I2C1_CLK_ENABLE();
     hi2c1.Instance = I2C1;
     hi2c1.Init.ClockSpeed = 100000;
@@ -65,18 +99,9 @@ static void I2c1Init(void)
     hi2c1.Init.OwnAddress2 = 0;
     hi2c1.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
     hi2c1.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
-    ASSERT(HAL_I2C_Init(&hi2c1) == HAL_OK);
-
-    /**I2C1 GPIO Configuration
-    PB6     ------> I2C1_SCL
-    PB7     ------> I2C1_SDA
-    */
-    GPIO_InitStruct.Pin = GPIO_PIN_6 | GPIO_PIN_7;
-    GPIO_InitStruct.Mode = GPIO_MODE_AF_OD;
-    GPIO_InitStruct.Pull = GPIO_NOPULL;
-    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-    GPIO_InitStruct.Alternate = GPIO_AF4_I2C1;
-    HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+    HAL_StatusTypeDef status = HAL_I2C_Init(&hi2c1);
+    ASSERT(status == HAL_OK);
+    g_i2c1Enabled = status == HAL_OK;
 }
 
 static void I2c2Init(void)

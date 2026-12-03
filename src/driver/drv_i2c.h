@@ -10,6 +10,8 @@ extern I2C_HandleTypeDef hi2c2;
 
 void I2cInit(void);
 void I2cScan(void);
+void I2c1SetEnabled(bool enabled);
+bool I2c1IsEnabled(void);
 bool GetFirstI2cDeviceAddr(I2C_HandleTypeDef *hi2c, uint8_t *addr);
 
 #endif

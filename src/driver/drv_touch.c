@@ -84,6 +84,7 @@ void TouchOnOff(bool on)
     if (on) {
         TOUCH_RESET_HIGH();
         osDelay(100);
+        I2c1SetEnabled(true);
         pin.Mode = GPIO_MODE_IT_FALLING;
         pin.Pull = GPIO_PULLUP;
         __HAL_GPIO_EXTI_CLEAR_IT(TOUCH_INT_PIN);
@@ -91,6 +92,7 @@ void TouchOnOff(bool on)
         HAL_GPIO_DeInit(TOUCH_INT_GPIO, TOUCH_INT_PIN);
         pin.Mode = GPIO_MODE_ANALOG;
         TOUCH_RESET_LOW();
+        I2c1SetEnabled(false);
     }
     HAL_GPIO_Init(TOUCH_INT_GPIO, &pin);
 }
@@ -99,6 +101,10 @@ void TouchOnOff(bool on)
 /// @param status TouchStatus struct addr.
 int32_t TouchGetStatus(TouchStatus_t *status)
 {
+    bool enabled = I2c1IsEnabled();
+    if (!enabled) {
+        return -1;
+    }
     if (g_touchPadChipType == TOUCH_PAD_CHIP_CST726) {
         return Cst726GetStatus(status);
     } else if (g_touchPadChipType == TOUCH_PAD_CHIP_FT6336) {

@@ -28,11 +28,7 @@ void PowerSwitchSetSource(PowerSource_t source, bool on)
     GPIO_PinState pinState = on ? GPIO_PIN_SET : GPIO_PIN_RESET;
     switch (source) {
     case POWER_SOURCE_LCD:
-        if (on) {
-            SetGpioOutput(POWER_LCD_GPIO, POWER_LCD_PIN, GPIO_PIN_SET);
-        } else {
-            SetGpioInput(POWER_LCD_GPIO, POWER_LCD_PIN, GPIO_PULLDOWN);
-        }
+        HAL_GPIO_WritePin(POWER_LCD_GPIO, POWER_LCD_PIN, pinState);
         break;
     case POWER_SOURCE_WIFI: {
         uint32_t version = GetHardwareVersion();
