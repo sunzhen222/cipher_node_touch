@@ -130,8 +130,7 @@ static void BackgroundTask(void *argument)
             bool locked = IsScreenLocked();
             if (locked) {
                 BatteryStatus battery = GetBatteryStatus();
-                bool wifiOff = WifiRadioIsOff();
-                BackgroundSetPeriodicEnabled(!wifiOff || battery != BATTERY_NORMAL);
+                BackgroundSetPeriodicEnabled(battery != BATTERY_NORMAL);
             }
         }
         break;

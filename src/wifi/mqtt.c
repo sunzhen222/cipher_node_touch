@@ -60,6 +60,11 @@ bool IsMqttConnected(void)
     return g_mqttConnected;
 }
 
+void ResetMqttConnection(void)
+{
+    g_mqttConnected = false;
+}
+
 void GetMqttSenderId(char *buffer, size_t bufferSize)
 {
     BuildMqttSenderId(buffer, bufferSize);

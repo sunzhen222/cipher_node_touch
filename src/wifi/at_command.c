@@ -13,6 +13,8 @@ static uint8_t g_atCommandRingRawBuffer[AT_COMMAND_RING_SIZE];
 static RingBuffer_t g_atCommandRingBuffer;
 static osMutexId_t g_atCommandMutex;
 static bool g_wifiRadioOff = true;
+static bool g_wifiRadioSuspended;
+static bool g_wifiRadioWasOn;
 static void WriteAtCommand(const char *cmd);
 
 /* The caller holds the AT mutex. Consume the complete response before issuing
@@ -67,6 +69,38 @@ static void WakeWifiRadio(void)
     g_wifiRadioOff = false;
 }
 
+static void PowerOffWifiRadio(void)
+{
+    if (g_wifiRadioOff) {
+        return;
+    }
+    Uart2Suspend();
+    PowerSwitchSetSource(POWER_SOURCE_WIFI, false);
+    ClearReceivedAtCommand();
+    g_wifiRadioOff = true;
+}
+
+void WifiRadioSuspend(void)
+{
+    if (g_wifiRadioSuspended) {
+        return;
+    }
+    g_wifiRadioWasOn = !g_wifiRadioOff;
+    g_wifiRadioSuspended = true;
+    PowerOffWifiRadio();
+}
+
+void WifiRadioResume(void)
+{
+    if (!g_wifiRadioSuspended) {
+        return;
+    }
+    g_wifiRadioSuspended = false;
+    if (g_wifiRadioWasOn) {
+        WakeWifiRadio();
+    }
+}
+
 void WifiRadioStart(void)
 {
     WakeWifiRadio();
@@ -92,9 +126,7 @@ void ParkIdleWifiRadio(void)
     }
     bool idle = QueryAtReply("AT+STAINFO?", "+STAINFO:0");
     if (idle) {
-        Uart2Suspend();
-        PowerSwitchSetSource(POWER_SOURCE_WIFI, false);
-        g_wifiRadioOff = true;
+        PowerOffWifiRadio();
     }
 }
 
@@ -151,6 +183,10 @@ bool HasReceivedAtCommandData(void)
 bool GetReceivedAtCommand(char *buffer, uint32_t timeout)
 {
     ASSERT(buffer != NULL);
+    if (g_wifiRadioSuspended) {
+        buffer[0] = '\0';
+        return false;
+    }
 
     uint32_t tick = 0;
     uint32_t index = 0;
@@ -208,6 +244,9 @@ void ProcessAtCommand(void)
 
 void SendAtCommand(const char *cmd)
 {
+    if (g_wifiRadioSuspended) {
+        return;
+    }
     WakeWifiRadio();
     WriteAtCommand(cmd);
 }

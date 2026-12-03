@@ -10,6 +10,8 @@
 #include "lora.h"
 #include "background_task.h"
 #include "battery.h"
+#include "mqtt.h"
+#include "ui_msg.h"
 
 #define LOCK_SCREEN_TICK                                    1000
 #define LOCK_SCREEN_TIME_MAX_SECONDS                        3600
@@ -42,6 +44,10 @@ void LockScreen(void)
     if (g_screenLocked) {
         return;
     }
+    AtCommandLock();
+    WifiRadioSuspend();
+    ResetMqttConnection();
+    AtCommandUnlock();
     g_screenLocked = true;
     LoraSuspend();
     bool touchWake = DeviceSettingsGetTouchWakeupEnabled();
@@ -54,16 +60,11 @@ void LockScreen(void)
     SetLcdBackLight(0);
     LcdClose(g_touchSuspended);
     PubValueMsg(UI_MSG_DISPLAY_SLEEP, 0);
+    UiMsgWifiStatus_t wifiStatus = {0};
+    SendUiMsg(UI_MSG_CODE_WIFI, &wifiStatus, sizeof(wifiStatus));
     Uart1Suspend();
-    AtCommandLock();
-    bool wifiHasData = HasReceivedAtCommandData();
-    if (!wifiHasData) {
-        ParkIdleWifiRadio();
-    }
-    bool wifiOff = WifiRadioIsOff();
-    AtCommandUnlock();
     BatteryStatus battery = GetBatteryStatus();
-    BackgroundSetPeriodicEnabled(!wifiOff || battery != BATTERY_NORMAL);
+    BackgroundSetPeriodicEnabled(battery != BATTERY_NORMAL);
 }
 
 void UnlockScreen(void)
@@ -86,6 +87,9 @@ void UnlockScreen(void)
     PubValueMsg(UI_MSG_REFRESH, 0);
     osDelay(50);
     SetLcdBackLight(DeviceSettingsGetBrightness());
+    AtCommandLock();
+    WifiRadioResume();
+    AtCommandUnlock();
 }
 
 bool IsScreenLocked(void)

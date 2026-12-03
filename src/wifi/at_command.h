@@ -14,6 +14,9 @@ void AtCommandUnlock(void);
 bool WifiRadioIsOff(void);
 void ParkIdleWifiRadio(void);
 void WifiRadioStart(void);
+/* The caller holds the AT mutex across suspend or resume. */
+void WifiRadioSuspend(void);
+void WifiRadioResume(void);
 void ClearReceivedAtCommand(void);
 bool HasReceivedAtCommandData(void);
 bool GetReceivedAtCommand(char *buffer, uint32_t timeout);
